@@ -36,6 +36,19 @@ function geriatricChips(diseases, prefix) {
     if (!list.length) return '';
     return `<div class="card-tags">${list.map(d=>`<span class="card-tag health-tag" onclick="event.stopPropagation();navigate('shop',{${prefix||'d'}:${JSON.stringify(d)}})" style="cursor:pointer" title="在优选食材中查看该分类">${escHtml(d)}</span>`).join('')}</div>`;
 }
+// 优质蛋白标签（v2.7：老年人饮食重点）
+function proteinBadge(rec) {
+    if (!rec || !rec.has_protein) return '';
+    const src = rec.protein_source ? `<span class="protein-src">${escHtml(rec.protein_source)}</span>` : '';
+    return `<span class="protein-badge" title="优质蛋白来源：${escHtml(rec.protein_source||'')}">🥚 优质蛋白${src}</span>`;
+}
+// 优质蛋白详情区（食谱详情页）
+function proteinSection(item) {
+    if (!item || !item.has_protein) return '';
+    const src = item.protein_source || '';
+    return `<div class="detail-section"><div class="detail-section-title">🥚 优质蛋白来源</div>
+        <p class="detail-text">${src?`本品主要蛋白来源为 <b>${escHtml(src)}</b>，`:'本品'}富含优质蛋白，适合需要补充蛋白质的老年人及体弱者；建议清淡烹调（清蒸、炖、煮），每日每餐保证一份鱼/肉/蛋/豆制品。</p></div>`;
+}
 // 老年病关联详情区（含调理建议）
 function geriatricSection(item) {
     const list = item.geriatric || [];
@@ -222,7 +235,7 @@ async function renderToday() {
             const dishType = meal.dish_type ? `<span style="font-size:11px;background:var(--bg-secondary);padding:2px 8px;border-radius:10px;margin-left:6px">${meal.dish_type}</span>` : '';
             const pairing = meal.pairing ? `<div style="font-size:12px;color:#e67e22;margin-top:6px">🍽️ ${meal.pairing}</div>` : '';
             mealsHtml += `<div class="card" style="cursor:pointer" onclick="navigate('dietary-detail',{id:'${meal.id}'})">
-                <span class="card-category">${meal.meal_name||key}${dishType}</span>
+                <span class="card-category">${meal.meal_name||key}${dishType}${proteinBadge(meal)}</span>
                 <div class="card-title">${meal.name}</div>
                 <div class="card-desc">${meal.efficacy||''}</div>
                 <div style="font-size:12px;color:var(--text-light);margin-top:8px">食材：${allIng}</div>
@@ -247,6 +260,7 @@ async function renderToday() {
         let weekHtml = `<div id="week-preview" style="margin-top:24px"><div style="display:flex;justify-content:space-between;align-items:center;cursor:pointer" onclick="toggleWeekPreview()"><h3 style="margin:0">📅 本周食谱预览</h3><span id="week-toggle-icon" style="font-size:20px">▼</span></div><div id="week-content" style="display:none;margin-top:12px"><div class="loading"><div class="loading-spinner"></div>加载中...</div></div></div>`;
         section.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:8px"><h2 class="page-title" style="margin:0">🍽️ 今日食谱 · ${data.weekday||''}</h2>${profileInfo}</div>
             <div class="card-grid">${mealsHtml}</div>
+            ${data.protein_tip?`<div class="protein-tip">🥚 ${escHtml(data.protein_tip)}</div>`:''}
             <div id="today-tea-section" style="margin-top:20px"><div class="loading"><div class="loading-spinner"></div>为您精选今日养生茶...</div></div>
             ${foodsHtml}${weekHtml}`;
         // 异步加载今日养生茶（每天一款，含完整做法）
@@ -659,7 +673,7 @@ async function loadRegionalRecipes() {
         if (!data.recipes.length) { listEl.innerHTML = `<div class="empty-state">未找到符合条件的食谱，试试调整筛选条件</div>`; return; }
         listEl.innerHTML = `<div style="font-size:12px;color:var(--text-light);margin-bottom:8px">共 ${data.count} 道（每地区×时令50道以上）</div>
             <div class="card-grid">${data.recipes.map(r=>`<div class="card" style="cursor:pointer" onclick="navigate('dietary-detail',{id:'${r.id}'})">
-                <span class="card-category">${r.region} · ${r.season} · ${r.type}</span>
+                <span class="card-category">${r.region} · ${r.season} · ${r.type}${proteinBadge(r)}</span>
                 <div class="card-title">${r.name}</div>
                 <div class="card-desc">${r.efficacy||''}</div>
                 <div style="font-size:12px;color:var(--text-light);margin-top:6px">食材：${(r.ingredients||[]).join('、')}</div>
@@ -698,6 +712,7 @@ async function renderDietaryDetail() {
         html += `<div class="detail-section"><div class="detail-section-title">👨‍🍳 具体做法</div><p class="detail-text">${r.method}</p></div>`;
         html += `<div class="detail-section"><div class="detail-section-title">✨ 功效</div><p class="detail-text">${r.efficacy}</p></div>`;
         if (r.suitable_for?.length) html += `<div class="detail-section"><div class="detail-section-title">✅ 适合人群</div><div class="food-badges">${r.suitable_for.map(s=>`<span class="food-badge food-good">${s}</span>`).join('')}</div></div>`;
+        html += proteinSection(r);
         if (r.taboo?.length) html += `<div class="warning-box"><div class="warning-box-title">⚠️ 禁忌</div><ul class="detail-list">${r.taboo.map(t=>`<li>${t}</li>`).join('')}</ul></div>`;
         html += geriatricSection(r);
         html += `<div style="margin-top:24px"><button class="btn btn-primary" onclick="navigate('shop',{q:'${r.name}'})">🛒 购买此食谱食材套装</button></div>`;
@@ -917,18 +932,24 @@ async function renderShop() {
     window._shopMaterial = 'all';
     main.innerHTML = `<h1 class="page-title">优选食材</h1><p class="page-subtitle">单品与食谱套装双模式 · 按老年病/中医辩证 或 材料类型 分类排列</p>
         <div class="search-box"><span class="search-icon">🔍</span><input type="text" class="search-input" id="shop-search" value="${q}" placeholder="搜索商品..." autocomplete="off"></div>
-        <div class="shop-control-row">
-            <div class="seg-group" id="shop-mode-toggle">
-                <button class="seg-btn active" onclick="setShopMode('health')">🏥 老年病/中医辩证</button>
-                <button class="seg-btn" onclick="setShopMode('material')">🌾 材料类型</button>
+        <div class="shop-sorter">
+            <div class="sorter-row">
+                <div class="sorter-label">排列方式</div>
+                <div class="sorter-options" id="shop-mode-toggle">
+                    <button class="sorter-opt active" data-opt="health" onclick="setShopMode('health')"><span class="sorter-opt-icon">🏥</span><span class="sorter-opt-text"><b>老年病 / 中医辩证</b><em>按常见老年病与中医证型分类</em></span></button>
+                    <button class="sorter-opt" data-opt="material" onclick="setShopMode('material')"><span class="sorter-opt-icon">🌾</span><span class="sorter-opt-text"><b>材料类型</b><em>按食材类别（五谷杂粮/海产等）</em></span></button>
+                </div>
             </div>
-            <div class="seg-group" id="shop-bundle-toggle">
-                <button class="seg-btn active" onclick="setShopBundleFilter('all')">全部</button>
-                <button class="seg-btn" onclick="setShopBundleFilter('single')">仅单品</button>
-                <button class="seg-btn" onclick="setShopBundleFilter('bundle')">仅套装</button>
+            <div class="sorter-row">
+                <div class="sorter-label">商品类型</div>
+                <div class="sorter-options sorter-options-sm" id="shop-bundle-toggle">
+                    <button class="sorter-opt active" data-opt="all" onclick="setShopBundleFilter('all')"><span class="sorter-opt-text"><b>全部</b></span></button>
+                    <button class="sorter-opt" data-opt="single" onclick="setShopBundleFilter('single')"><span class="sorter-opt-text"><b>仅单品</b></span></button>
+                    <button class="sorter-opt" data-opt="bundle" onclick="setShopBundleFilter('bundle')"><span class="sorter-opt-text"><b>仅套装</b></span></button>
+                </div>
             </div>
         </div>
-        <div class="filter-bar" id="shop-filters"><div class="loading"><div class="loading-spinner"></div>加载分类...</div></div>
+        <div class="shop-filter-wrap"><div class="shop-filter-label">分类筛选</div><div class="shop-filter-chips" id="shop-filters"><div class="loading"><div class="loading-spinner"></div>加载分类...</div></div></div>
         <div id="shop-products"><div class="loading"><div class="loading-spinner"></div>加载中...</div></div>
         <div id="shop-bundles" style="margin-top:24px"></div>`;
     document.getElementById('shop-search').addEventListener('keydown', e => { if(e.key==='Enter') navigate('shop',{q:e.target.value.trim()}); });
@@ -952,35 +973,37 @@ function renderShopFilters() {
     if (window._shopMode === 'health') {
         const groups = window._shopHealth||[];
         const activeD = window._shopDisease;
-        el.innerHTML = `<button class="filter-btn ${activeD==='all'?'active':''}" onclick="filterShopDisease('all')">全部</button>` + groups.map(g=>`<button class="filter-btn ${activeD===g.disease?'active':''}" onclick="filterShopDisease('${escHtml(g.disease)}')">${g.disease}（${g.count}）</button>`).join('');
+        el.innerHTML = `<button class="shop-chip ${activeD==='all'?'active':''}" onclick="filterShopDisease('all',this)">全部<span class="chip-count">${groups.reduce((s,g)=>s+g.count,0)}</span></button>` + groups.map(g=>`<button class="shop-chip ${activeD===g.disease?'active':''}" onclick="filterShopDisease('${escHtml(g.disease)}',this)">${g.disease}<span class="chip-count">${g.count}</span></button>`).join('');
     } else {
-        el.innerHTML = `<button class="filter-btn active" onclick="filterShopMaterial('all')">全部</button>` + (window._shopCats||[]).map(c=>`<button class="filter-btn" onclick="filterShopMaterial('${escHtml(c)}')">${c}</button>`).join('');
+        el.innerHTML = `<button class="shop-chip active" onclick="filterShopMaterial('all',this)">全部<span class="chip-count">${(window._shopProducts||[]).length}</span></button>` + (window._shopCats||[]).map(c=>`<button class="shop-chip" onclick="filterShopMaterial('${escHtml(c)}',this)">${c}</button>`).join('');
     }
 }
 function setShopMode(mode) {
     window._shopMode = mode;
-    document.querySelectorAll('#shop-mode-toggle .seg-btn').forEach(b=>b.classList.remove('active'));
-    event.target.classList.add('active');
+    document.querySelectorAll('#shop-mode-toggle .sorter-opt').forEach(b=>b.classList.remove('active'));
+    const el = document.querySelector(`#shop-mode-toggle .sorter-opt[data-opt="${mode}"]`);
+    if (el) el.classList.add('active');
     window._shopDisease = 'all'; window._shopMaterial = 'all';
     renderShopFilters();
     applyShopView();
 }
 function setShopBundleFilter(mode) {
     window._shopBundleFilter = mode;
-    document.querySelectorAll('#shop-bundle-toggle .seg-btn').forEach(b=>b.classList.remove('active'));
-    event.target.classList.add('active');
+    document.querySelectorAll('#shop-bundle-toggle .sorter-opt').forEach(b=>b.classList.remove('active'));
+    const el = document.querySelector(`#shop-bundle-toggle .sorter-opt[data-opt="${mode}"]`);
+    if (el) el.classList.add('active');
     applyShopView();
 }
-function filterShopDisease(disease) {
+function filterShopDisease(disease, el) {
     window._shopDisease = disease;
-    document.querySelectorAll('#shop-filters .filter-btn').forEach(b=>b.classList.remove('active'));
-    event.target.classList.add('active');
+    document.querySelectorAll('#shop-filters .shop-chip').forEach(b=>b.classList.remove('active'));
+    if (el) el.classList.add('active');
     applyShopView();
 }
-function filterShopMaterial(cat) {
+function filterShopMaterial(cat, el) {
     window._shopMaterial = cat;
-    document.querySelectorAll('#shop-filters .filter-btn').forEach(b=>b.classList.remove('active'));
-    event.target.classList.add('active');
+    document.querySelectorAll('#shop-filters .shop-chip').forEach(b=>b.classList.remove('active'));
+    if (el) el.classList.add('active');
     applyShopView();
 }
 function applyShopView() {

@@ -28,7 +28,31 @@ class TestRegionalRecipesCorpus(unittest.TestCase):
 
     def test_corpus_registered(self):
         self.assertGreater(len(self.recipes), 0, "regional_recipes 未加载")
-        self.assertEqual(len(self.recipes), 1600, "应生成1600道食谱")
+        # v2.7：1600 基础 + 595 老年优质蛋白食养 = 2195
+        self.assertEqual(len(self.recipes), 2195, "应生成2195道食谱")
+
+    def test_each_combo_protein_ge_30(self):
+        """v2.7：每个地区×时令组合优质蛋白食谱 >= 30 道（老年蛋白保障）"""
+        from collections import Counter, defaultdict
+        from src.protein import has_quality_protein
+        rc = Counter((r["region"], r["season"]) for r in self.recipes)
+        pc = Counter((r["region"], r["season"]) for r in self.recipes if has_quality_protein(r))
+        for region in ["华北", "东北", "华东", "华中", "华南", "西南", "西北", "港澳台"]:
+            for season in ["春季", "夏季", "秋季", "冬季"]:
+                self.assertGreaterEqual(rc.get((region, season), 0), 50,
+                                        f"{region}-{season} 不足50道")
+                self.assertGreaterEqual(pc.get((region, season), 0), 30,
+                                        f"{region}-{season} 优质蛋白食谱不足30道")
+
+    def test_protein_recipes_have_protein_field(self):
+        """v2.7：老年优质蛋白食养菜均有 protein 字段与完整做法"""
+        protein_recipes = [r for r in self.recipes if r.get("source") == "老年优质蛋白食养"]
+        self.assertGreaterEqual(len(protein_recipes), 500, "蛋白菜数量不足")
+        for r in protein_recipes:
+            self.assertTrue(r.get("protein"), f"{r['id']} 缺 protein 字段")
+            self.assertGreater(len(r.get("method", "")), 5, f"{r['id']} 缺做法")
+            self.assertIn("优质蛋白补充", r.get("suitable_for", []),
+                          f"{r['id']} 缺少优质蛋白补充标签")
 
     def test_region_season_cover_50(self):
         """每个地区×每个时令 >= 50 道"""
@@ -157,6 +181,39 @@ class TestRegionalDailyMenu(unittest.TestCase):
             target_date=date(2026, 8, 26),
         )
         self.assertIsNotNone(menu["meals"]["lunch"])
+
+    def test_senior_menu_protein_guarantee(self):
+        """v2.7：老年（>=60岁）每日午餐与晚餐必须含优质蛋白，7天全部满足"""
+        from src.protein import has_quality_protein
+        for d in range(7):
+            menu = generate_regional_daily_menu(
+                self.recipes, region="华东", season=None,
+                constitution="气虚质", age=70, gender="女",
+                target_date=date(2026, 9, 1) + timedelta(days=d),
+            )
+            meals = menu["meals"]
+            self.assertIsNotNone(meals["lunch"])
+            self.assertIsNotNone(meals["dinner"])
+            # 午餐/晚餐含蛋白
+            self.assertTrue(meals["lunch"].get("has_protein"),
+                            f"老年第{d}天午餐缺蛋白: {meals['lunch']['name']}")
+            self.assertTrue(meals["dinner"].get("has_protein"),
+                            f"老年第{d}天晚餐缺蛋白: {meals['dinner']['name']}")
+            # 有蛋白小结
+            self.assertTrue(menu.get("protein_tip"), "老年菜单应有蛋白建议")
+            self.assertTrue(menu.get("protein_sources"), "老年菜单应有蛋白来源")
+
+    def test_meal_protein_fields(self):
+        """v2.7：每餐含 has_protein/protein_source 字段"""
+        menu = generate_regional_daily_menu(
+            self.recipes, region="华北", season="冬季",
+            constitution="阳虚质", age=45, gender="男",
+            target_date=date(2026, 12, 15),
+        )
+        for key, meal in menu["meals"].items():
+            if meal:
+                self.assertIn("has_protein", meal, f"{key} 缺 has_protein")
+                self.assertIn("protein_source", meal, f"{key} 缺 protein_source")
 
 
 if __name__ == "__main__":

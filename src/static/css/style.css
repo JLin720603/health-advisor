@@ -467,33 +467,158 @@ body {
     border-color: var(--primary);
 }
 
-/* ===== 商城双维分类 ===== */
-.shop-control-row {
-    display: flex;
-    gap: 16px;
-    flex-wrap: wrap;
-    align-items: center;
+/* ===== 商城双维分类（v2.7 重构：统一筛选面板风格） ===== */
+.shop-sorter {
+    background: var(--bg-white);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    padding: 6px 18px;
     margin-bottom: 16px;
 }
-.seg-group {
-    display: inline-flex;
-    border: 1px solid var(--border);
-    border-radius: 22px;
-    overflow: hidden;
-    background: var(--bg-white);
+.sorter-row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 13px 0;
+    flex-wrap: wrap;
 }
-.seg-btn {
-    padding: 8px 16px;
-    font-size: 14px;
-    background: transparent;
-    border: none;
+.sorter-row + .sorter-row {
+    border-top: 1px dashed var(--border);
+}
+.sorter-label {
+    flex: 0 0 64px;
+    font-size: 12px;
     color: var(--text-light);
+    letter-spacing: 1px;
+    font-weight: 600;
+}
+.sorter-options {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+.sorter-opt {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    padding: 9px 16px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: #fbfdfb;
+    color: var(--text);
     cursor: pointer;
     transition: all 0.2s;
     white-space: nowrap;
+    font-size: 14px;
 }
-.seg-btn:hover { color: var(--primary); }
-.seg-btn.active { background: var(--primary); color: white; }
+.sorter-opt:hover {
+    border-color: var(--primary-light);
+    background: var(--primary-light, #eef6f1);
+}
+.sorter-opt.active {
+    background: linear-gradient(135deg, var(--primary) 0%, var(--primary-light) 100%);
+    color: #fff;
+    border-color: var(--primary);
+    box-shadow: 0 3px 10px rgba(45, 134, 89, 0.28);
+}
+.sorter-opt-icon {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: rgba(45, 134, 89, 0.1);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 15px;
+    flex: 0 0 28px;
+}
+.sorter-opt.active .sorter-opt-icon {
+    background: rgba(255, 255, 255, 0.22);
+}
+.sorter-opt-text {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.3;
+    text-align: left;
+}
+.sorter-opt-text b {
+    font-weight: 600;
+    font-size: 14px;
+}
+.sorter-opt-text em {
+    font-style: normal;
+    font-size: 11px;
+    opacity: 0.72;
+    margin-top: 1px;
+}
+.sorter-options-sm .sorter-opt {
+    padding: 7px 18px;
+    border-radius: 18px;
+    font-size: 13px;
+}
+.sorter-options-sm .sorter-opt-text b {
+    font-size: 13px;
+    font-weight: 500;
+}
+.sorter-opt.active .sorter-opt-text em {
+    opacity: 0.9;
+}
+/* 分类筛选 chips */
+.shop-filter-wrap {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 20px;
+}
+.shop-filter-label {
+    flex: 0 0 64px;
+    font-size: 12px;
+    color: var(--text-light);
+    letter-spacing: 1px;
+    font-weight: 600;
+    padding-top: 8px;
+}
+.shop-filter-chips {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    flex: 1;
+}
+.shop-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 14px;
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    background: var(--bg-white);
+    color: var(--text-light);
+    font-size: 13px;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+.shop-chip:hover {
+    border-color: var(--primary);
+    color: var(--primary);
+    background: var(--primary-light, #eef6f1);
+}
+.shop-chip.active {
+    background: var(--primary);
+    color: #fff;
+    border-color: var(--primary);
+    box-shadow: 0 2px 8px rgba(45, 134, 89, 0.22);
+}
+.chip-count {
+    background: rgba(0, 0, 0, 0.08);
+    border-radius: 10px;
+    padding: 0 7px;
+    font-size: 11px;
+    line-height: 17px;
+}
+.shop-chip.active .chip-count {
+    background: rgba(255, 255, 255, 0.24);
+}
 .shop-group-title {
     font-size: 17px;
     font-weight: 600;
@@ -520,6 +645,37 @@ body {
     border-radius: 10px;
     padding: 1px 8px;
     margin-left: 6px;
+}
+
+/* ===== 优质蛋白标签（v2.7 老年饮食重点） ===== */
+.protein-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    margin-left: 6px;
+    font-size: 11px;
+    font-weight: 600;
+    color: #1e6b44;
+    background: linear-gradient(135deg, #e8f7ee 0%, #d4f0e0 100%);
+    border: 1px solid #bfe3cf;
+    border-radius: 10px;
+    padding: 1px 8px;
+    vertical-align: middle;
+}
+.protein-src {
+    opacity: 0.75;
+    font-weight: 500;
+}
+.protein-tip {
+    margin-top: 14px;
+    padding: 12px 16px;
+    background: linear-gradient(135deg, #f0faf4 0%, #e6f5ec 100%);
+    border: 1px solid #cdeadd;
+    border-left: 4px solid var(--primary);
+    border-radius: var(--radius-sm);
+    font-size: 13px;
+    color: #2c5e41;
+    line-height: 1.7;
 }
 
 /* ===== 老年病关联详情 ===== */

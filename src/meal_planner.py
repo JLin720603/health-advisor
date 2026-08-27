@@ -12,6 +12,8 @@ import hashlib
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
+from src.protein import has_quality_protein, protein_source_of, protein_summary
+
 
 # ==================== 食谱元数据 ====================
 # 为每道食疗定义：餐次、主要食材、季节适配、体质适配、制作难度
@@ -335,6 +337,8 @@ def generate_daily_menu(
             "taboo": recipe.get("taboo", []),
             "tags": meta["tags"],
             "difficulty": meta["difficulty"],
+            "has_protein": has_quality_protein(recipe),
+            "protein_source": protein_source_of(recipe.get("ingredients", [])),
         }
 
     result = {
@@ -486,6 +490,8 @@ def generate_week_menu(
                 "taboo": recipe.get("taboo", []),
                 "tags": meta["tags"],
                 "difficulty": meta["difficulty"],
+                "has_protein": has_quality_protein(recipe),
+                "protein_source": protein_source_of(recipe.get("ingredients", [])),
             }
 
         # 提取当日主要食材
@@ -586,6 +592,9 @@ def _regional_recipe_score(
     # 地区特色菜略加分（真实地方做法+1）
     if recipe.get("source") == "地区特色养生菜":
         score += 1
+    # 老年人优质蛋白加分（+2）：清淡之外重点补充鱼/肉/蛋/豆（v2.7）
+    if age_group == "senior" and has_quality_protein(recipe):
+        score += 2
     return score
 
 
@@ -684,13 +693,19 @@ def generate_regional_daily_menu(
         used_tea_names = set()
     import random as _random
 
-    def _pick(meal, offset, extra_names=None):
+    def _pick(meal, offset, extra_names=None, require_protein=False):
         candidates = [(rid, sc) for rid, sc in meal_pools[meal]
                       if rid not in used_ids
                       and recipe_map.get(rid) and recipe_map[rid].get("name") not in used_names
                       and (not extra_names or recipe_map[rid].get("name") not in extra_names)]
         if not candidates:
             return []
+        # 老年蛋白优先：候选收窄到含优质蛋白的菜（v2.7）
+        if require_protein:
+            protein_cands = [(rid, sc) for rid, sc in candidates
+                             if has_quality_protein(recipe_map[rid])]
+            if protein_cands:
+                candidates = protein_cands
         rng = _random.Random(seed + offset)
         # 分数加权：score>=8权重×3，>=5权重×2，其余×1
         weights = [3 if sc >= 8 else (2 if sc >= 5 else 1) for _, sc in candidates]
@@ -700,9 +715,38 @@ def generate_regional_daily_menu(
         used_names.add(recipe_map[rid].get("name"))
         return [rid]
 
-    breakfast = _pick("breakfast", 0)
-    lunch = _pick("lunch", 1)
-    dinner = _pick("dinner", 2)
+    # 老年人（>=60岁）：三餐均优先含优质蛋白，午餐/晚餐必含（v2.7）
+    is_senior = age_group == "senior"
+    breakfast = _pick("breakfast", 0, require_protein=is_senior)
+    lunch = _pick("lunch", 1, require_protein=is_senior)
+    dinner = _pick("dinner", 2, require_protein=is_senior)
+
+    # 老年修复：若午餐/晚餐仍缺蛋白（极端情况），从该餐次未用的蛋白候选强制重选
+    if is_senior:
+        for mk, offset_off in (("lunch", 11), ("dinner", 12)):
+            cur = lunch if mk == "lunch" else dinner
+            if not cur:
+                continue
+            rid = cur[0]
+            rec = recipe_map.get(rid)
+            if rec and not has_quality_protein(rec):
+                protein_cands = [r2 for r2, _ in meal_pools[mk]
+                                 if r2 not in used_ids
+                                 and recipe_map.get(r2)
+                                 and recipe_map[r2].get("name") not in used_names
+                                 and has_quality_protein(recipe_map[r2])]
+                if protein_cands:
+                    # 释放当前占用后重选
+                    used_ids.discard(rid)
+                    used_names.discard(rec.get("name"))
+                    rng = _random.Random(seed + offset_off)
+                    new_rid = rng.choice(protein_cands)
+                    used_ids.add(new_rid)
+                    used_names.add(recipe_map[new_rid].get("name"))
+                    if mk == "lunch":
+                        lunch = [new_rid]
+                    else:
+                        dinner = [new_rid]
 
     # 茶饮：优先从独立养生茶饮库选取（地区+时令匹配、体质对症、周内不重样）
     tea = []
@@ -771,6 +815,8 @@ def generate_regional_daily_menu(
             "difficulty": "medium",
             "region": recipe.get("region", region),
             "source": recipe.get("source", ""),
+            "has_protein": has_quality_protein(recipe),
+            "protein_source": recipe.get("protein") or protein_source_of(recipe.get("ingredients", [])),
         }
 
     result = {
@@ -808,6 +854,20 @@ def generate_regional_daily_menu(
                     })
                     seen.add(key)
     result["today_ingredients"] = all_ingredients
+
+    # 今日优质蛋白小结（v2.7）
+    meal_list = [m for m in result["meals"].values() if m]
+    protein_sources = protein_summary(meal_list)
+    result["protein_sources"] = protein_sources
+    result["protein_tip"] = ""
+    if is_senior:
+        srcs = "、".join(protein_sources) if protein_sources else "（今日未匹配到）"
+        result["protein_tip"] = (
+            f"老年人需每日补充优质蛋白：今日来源 — {srcs}。"
+            "建议每餐保证一份鱼/肉/蛋/豆制品，清淡烹调（清蒸、炖、煮为佳）。"
+        )
+    elif protein_sources:
+        result["protein_tip"] = f"今日优质蛋白来源：{'、'.join(protein_sources)}。"
 
     return result
 

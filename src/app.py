@@ -70,7 +70,7 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 CORPUS_DIR = os.path.join(BASE_DIR, "corpus")
 
-app = FastAPI(title="健康养生顾问", description="本机运行的健康知识查询、养生建议与电商平台", version="2.6.0")
+app = FastAPI(title="健康养生顾问", description="本机运行的健康知识查询、养生建议与电商平台", version="2.7.0")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
 
 # 初始化数据库
@@ -186,7 +186,7 @@ async def index():
 
 @app.get("/api/health")
 async def health_check():
-    return {"status": "ok", "service": "健康养生顾问", "version": "2.6.0",
+    return {"status": "ok", "service": "健康养生顾问", "version": "2.7.0",
             "corpus_stats": corpus_loader.get_stats(), "total_records": corpus_loader.get_total_count()}
 
 @app.get("/api/stats")
@@ -257,15 +257,22 @@ async def list_dietary_therapy(category: Optional[str] = None, geriatric: Option
 @app.get("/api/dietary-therapy/{recipe_id}")
 async def get_dietary_therapy(recipe_id: str):
     # 地区食谱库的id以 rr_ 前缀标识，先从地区库查询
+    from src.protein import has_quality_protein, protein_source_of
     if recipe_id.startswith("rr_"):
         regional = corpus_loader.get_category("regional_recipes") or []
         for r in regional:
             if r.get("id") == recipe_id:
-                return enrich_geriatric(dict(r))
+                r = dict(r)
+                r["has_protein"] = has_quality_protein(r)
+                r["protein_source"] = r.get("protein") or protein_source_of(r.get("ingredients", []))
+                return enrich_geriatric(r)
         raise HTTPException(status_code=404, detail=f"未找到ID为{recipe_id}的地区食谱")
     recipe = health_advisor.get_recipe_info(recipe_id)
     if not recipe:
         raise HTTPException(status_code=404, detail=f"未找到ID为{recipe_id}的食疗方案")
+    recipe = dict(recipe)
+    recipe["has_protein"] = has_quality_protein(recipe)
+    recipe["protein_source"] = protein_source_of(recipe.get("ingredients", []))
     return enrich_geriatric(recipe)
 
 @app.get("/api/foods")
@@ -896,6 +903,8 @@ async def get_today_meals(
         "used_profile": used_profile,
         "meals": menu["meals"],
         "today_ingredients": ingredient_matches,
+        "protein_sources": menu.get("protein_sources", []),
+        "protein_tip": menu.get("protein_tip", ""),
     }
 
 
@@ -934,8 +943,11 @@ async def get_regional_recipes(
         if len(result) >= limit:
             break
     # 富化老年病关联（供前端展示）
+    from src.protein import has_quality_protein, protein_source_of
     for r in result:
         enrich_geriatric(r)
+        r["has_protein"] = has_quality_protein(r)
+        r["protein_source"] = r.get("protein") or protein_source_of(r.get("ingredients", []))
     # 统计信息
     from collections import Counter
     total = len(corpus_loader.get_category("regional_recipes") or [])
