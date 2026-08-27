@@ -467,6 +467,92 @@ body {
     border-color: var(--primary);
 }
 
+/* ===== 商城双维分类 ===== */
+.shop-control-row {
+    display: flex;
+    gap: 16px;
+    flex-wrap: wrap;
+    align-items: center;
+    margin-bottom: 16px;
+}
+.seg-group {
+    display: inline-flex;
+    border: 1px solid var(--border);
+    border-radius: 22px;
+    overflow: hidden;
+    background: var(--bg-white);
+}
+.seg-btn {
+    padding: 8px 16px;
+    font-size: 14px;
+    background: transparent;
+    border: none;
+    color: var(--text-light);
+    cursor: pointer;
+    transition: all 0.2s;
+    white-space: nowrap;
+}
+.seg-btn:hover { color: var(--primary); }
+.seg-btn.active { background: var(--primary); color: white; }
+.shop-group-title {
+    font-size: 17px;
+    font-weight: 600;
+    margin: 26px 0 12px;
+    padding-bottom: 6px;
+    border-bottom: 2px solid var(--primary-light, #dff0e8);
+    color: var(--primary);
+}
+.shop-group-count {
+    font-size: 13px;
+    font-weight: 400;
+    color: var(--text-light);
+    margin-left: 6px;
+}
+.health-tag {
+    background: #fff7e6;
+    color: #b8860b;
+    border-color: #f5e1b5;
+}
+.product-card .card-category {
+    font-size: 12px;
+    color: var(--primary);
+    background: var(--primary-light, #e8f5ef);
+    border-radius: 10px;
+    padding: 1px 8px;
+    margin-left: 6px;
+}
+
+/* ===== 老年病关联详情 ===== */
+.geriatric-row {
+    background: #fffaf0;
+    border: 1px solid #f0e0b8;
+    border-radius: 10px;
+    padding: 10px 12px;
+    margin-bottom: 8px;
+}
+.geriatric-disease {
+    font-weight: 700;
+    color: #b8860b;
+    font-size: 14px;
+}
+.geriatric-reasons {
+    margin-left: 8px;
+}
+.mini-tag {
+    display: inline-block;
+    background: #fdf3d7;
+    color: #a67c00;
+    border-radius: 10px;
+    padding: 1px 8px;
+    font-size: 12px;
+    margin-left: 4px;
+}
+.geriatric-advice {
+    font-size: 12px;
+    color: var(--text-light);
+    margin-top: 4px;
+}
+
 .symptom-input-area {
     background: var(--bg-white);
     border-radius: var(--radius);

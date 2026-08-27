@@ -27,6 +27,27 @@ function apiGet(path, params = {}) {
 function apiPost(path, body = {}) { return api(path, { method: 'POST', body: JSON.stringify(body) }); }
 function apiPut(path, body = {}) { return api(path, { method: 'PUT', body: JSON.stringify(body) }); }
 function apiDel(path) { return api(path, { method: 'DELETE' }); }
+function escHtml(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+// 老年病关联标签（点击进入优选食材对应分类）
+function geriatricChips(diseases, prefix) {
+    const list = diseases || [];
+    if (!list.length) return '';
+    return `<div class="card-tags">${list.map(d=>`<span class="card-tag health-tag" onclick="event.stopPropagation();navigate('shop',{${prefix||'d'}:${JSON.stringify(d)}})" style="cursor:pointer" title="在优选食材中查看该分类">${escHtml(d)}</span>`).join('')}</div>`;
+}
+// 老年病关联详情区（含调理建议）
+function geriatricSection(item) {
+    const list = item.geriatric || [];
+    if (!list.length) return '';
+    const rows = list.map(m=>`
+        <div class="geriatric-row">
+            <span class="geriatric-disease" onclick="navigate('shop',{d:'${escHtml(m.disease)}'})" style="cursor:pointer">🩺 ${escHtml(m.disease)}</span>
+            <span class="geriatric-reasons">${(m.reasons||[]).map(r=>`<span class="mini-tag">${escHtml(r)}</span>`).join('')}</span>
+            <div class="geriatric-advice">💡 ${escHtml(m.advice)}</div>
+        </div>`).join('');
+    return `<div class="detail-section"><div class="detail-section-title">🩺 对常见老年病的辅助调理价值</div><div style="font-size:13px;color:var(--text-light);margin-bottom:10px">食疗/茶饮为日常辅助调理，不能替代正规医疗；确诊者请遵医嘱。</div>${rows}</div>`;
+}
 
 // ==================== 认证 ====================
 async function checkAuth() {
@@ -206,6 +227,7 @@ async function renderToday() {
                 <div class="card-desc">${meal.efficacy||''}</div>
                 <div style="font-size:12px;color:var(--text-light);margin-top:8px">食材：${allIng}</div>
                 ${ingHtml}
+                ${(meal.geriatric_diseases||[]).length?`<div style="margin-top:8px">${geriatricChips(meal.geriatric_diseases)}</div>`:''}
                 ${pairing}
             </div>`;
         }
@@ -262,6 +284,7 @@ async function loadTodayTea() {
             <div style="font-size:13px;color:var(--text);margin-top:10px"><b>食材：</b>${(tea.ingredients||[]).join('、')}</div>
             <div style="font-size:13px;color:var(--text);margin-top:6px"><b>制作方法：</b>${tea.method||''}</div>
             ${(tea.taboo&&tea.taboo[0]&&tea.taboo[0]!=='无')?`<div style="font-size:12px;color:#e67e22;margin-top:6px"><b>注意：</b>${tea.taboo.join('；')}</div>`:''}
+            ${(tea.geriatric_diseases||[]).length?`<div style="margin-top:8px">${geriatricChips(tea.geriatric_diseases)}</div>`:''}
             <div style="margin-top:10px"><button class="btn btn-outline" style="padding:6px 14px;font-size:13px" onclick="navigate('tea-list')">☕ 查看更多养生茶</button></div>
         </div>`;
     } catch(e) { section.innerHTML = ''; }
@@ -308,6 +331,7 @@ async function searchTeas() {
             <div class="card-title">${t.name}</div>
             <div class="card-desc" style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${t.efficacy||''}</div>
             <div style="font-size:12px;color:var(--text-light);margin-top:6px">对症：${(t.suitable_for||[]).slice(0,4).join('、')}</div>
+            ${(t.geriatric_diseases||[]).length?`<div style="margin-top:6px">${geriatricChips(t.geriatric_diseases)}</div>`:''}
         </div>`).join('')}</div>`;
         // 绑定详情弹窗
         document.querySelectorAll('#tea-list-content .card').forEach((card, i) => {
@@ -318,13 +342,16 @@ async function searchTeas() {
 
 function showTeaDetail(tea) {
     const taboo = (tea.taboo||[]).filter(x=>x && x!=='无').join('；');
+    const geri = (tea.geriatric_diseases||[]).filter(Boolean);
     showModal(`<span class="card-category">${tea.region||''} · ${tea.season||''}${tea.nature?' · '+tea.nature+'性':''}</span>
         <div style="font-size:22px;font-weight:700;margin:6px 0">🍵 ${tea.name}</div>
         <div class="card-desc">${tea.efficacy||''}</div>
         <div style="margin-top:12px;font-size:14px"><b>食材：</b>${(tea.ingredients||[]).join('、')}</div>
         <div style="margin-top:8px;font-size:14px;line-height:1.7"><b>制作方法：</b>${tea.method||''}</div>
         <div style="margin-top:8px;font-size:13px;color:var(--text-light)"><b>适用：</b>${(tea.suitable_for||[]).join('、')}</div>
-        ${taboo?`<div style="margin-top:8px;font-size:13px;color:#e67e22"><b>注意：</b>${taboo}</div>`:''}`);
+        ${taboo?`<div style="margin-top:8px;font-size:13px;color:#e67e22"><b>注意：</b>${taboo}</div>`:''}
+        ${geri.length?`<div style="margin-top:12px"><div style="font-size:13px;font-weight:600;margin-bottom:6px">🩺 对常见老年病的辅助调理价值</div>${geriatricChips(geri)}</div>`:''}
+        ${geri.length?`<div style="margin-top:8px;font-size:12px;color:var(--text-light)">食疗茶饮为日常辅助调理，不能替代正规医疗；确诊者请遵医嘱。</div>`:''}`);
 }
 
 // ==================== 节气+阴历日历组件 ====================
@@ -507,7 +534,8 @@ function renderCardGrid(items, showScore) {
         const desc = item.character||item.efficacy||item.content||(item.symptoms||[]).join('、')||'';
         const tags = (item.symptoms||[]).slice(0,3).concat((item.suitable_for||[]).slice(0,3));
         const score = showScore&&item._score?`<span style="color:var(--primary);font-size:12px">相关度 ${item._score}</span>`:'';
-        return `<div class="card" onclick="handleCardClick('${cat}','${item.id||title}')"><span class="card-category">${cn[cat]||cat} ${score}</span><div class="card-title">${title}</div><div class="card-desc">${desc}</div>${tags.length?`<div class="card-tags">${tags.map(t=>`<span class="card-tag">${t}</span>`).join('')}</div>`:''}</div>`;
+        const geri = (item.geriatric_diseases||[]).filter(Boolean);
+        return `<div class="card" onclick="handleCardClick('${cat}','${item.id||title}')"><span class="card-category">${cn[cat]||cat} ${score}</span><div class="card-title">${title}</div><div class="card-desc">${desc}</div>${tags.length?`<div class="card-tags">${tags.map(t=>`<span class="card-tag">${t}</span>`).join('')}</div>`:''}${geri.length?`<div style="margin-top:6px">${geriatricChips(geri)}</div>`:''}</div>`;
     }).join('')}</div>`;
 }
 function handleCardClick(category, id) {
@@ -595,11 +623,12 @@ async function doSymptomCheck() {
 let regionalFilter = {region:'', season:'', symptom:'', type:''};
 async function renderRegionalRecipes(container) {
     const main = container || document.getElementById('main-content');
-    const meta = await apiGet('/api/recipes/regional/meta');
+    const [meta, health] = await Promise.all([apiGet('/api/recipes/regional/meta'), apiGet('/api/shop/health-categories').catch(()=>({diseases:[]}))]);
     const regions = meta.regions || [];
     const seasons = meta.seasons || [];
     const types = meta.dish_types || [];
     const symptoms = meta.symptoms || [];
+    const diseases = health.diseases || [];
     const sel = (list, key, placeholder) => `<select class="regional-select" onchange="regionalFilter['${key}']=this.value;loadRegionalRecipes()">
         <option value="">${placeholder}</option>${list.map(x=>`<option value="${x}" ${regionalFilter[key]===x?'selected':''}>${x}</option>`).join('')}</select>`;
     main.innerHTML = `<h1 class="page-title">🗺️ 地区×时令食谱库</h1>
@@ -607,7 +636,8 @@ async function renderRegionalRecipes(container) {
         <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px">
             ${sel(regions,'region','🌍 全部地区')}${sel(seasons,'season','🌸 全部时令')}
             ${sel(types,'type','🍽️ 全部类型')}${sel(symptoms,'symptom','✨ 全部对症')}
-            <button class="btn" onclick="regionalFilter={region:'',season:'',symptom:'',type:''};renderRegionalRecipes()">重置</button>
+            ${sel(diseases,'geriatric','🩺 老年病')}
+            <button class="btn" onclick="regionalFilter={region:'',season:'',symptom:'',type:'',geriatric:''};renderRegionalRecipes()">重置</button>
         </div>
         <div id="regional-list"><div class="loading"><div class="loading-spinner"></div>加载中...</div></div>`;
     await loadRegionalRecipes();
@@ -623,6 +653,7 @@ async function loadRegionalRecipes() {
         if (f.season) params.set('season', f.season);
         if (f.symptom) params.set('symptom', f.symptom);
         if (f.type) params.set('dish_type', f.type);
+        if (f.geriatric) params.set('geriatric', f.geriatric);
         params.set('limit', '60');
         const data = await apiGet(`/api/recipes/regional?${params.toString()}`);
         if (!data.recipes.length) { listEl.innerHTML = `<div class="empty-state">未找到符合条件的食谱，试试调整筛选条件</div>`; return; }
@@ -633,6 +664,7 @@ async function loadRegionalRecipes() {
                 <div class="card-desc">${r.efficacy||''}</div>
                 <div style="font-size:12px;color:var(--text-light);margin-top:6px">食材：${(r.ingredients||[]).join('、')}</div>
                 <div style="font-size:12px;color:var(--text-light);margin-top:4px">做法：${(r.method||'').slice(0,50)}...</div>
+                ${(r.geriatric_diseases||[]).length?`<div style="margin-top:6px">${geriatricChips(r.geriatric_diseases)}</div>`:''}
             </div>`).join('')}</div>`;
     } catch(e) { listEl.innerHTML = `<div class="empty-state">加载失败：${e.message}</div>`; }
 }
@@ -667,6 +699,7 @@ async function renderDietaryDetail() {
         html += `<div class="detail-section"><div class="detail-section-title">✨ 功效</div><p class="detail-text">${r.efficacy}</p></div>`;
         if (r.suitable_for?.length) html += `<div class="detail-section"><div class="detail-section-title">✅ 适合人群</div><div class="food-badges">${r.suitable_for.map(s=>`<span class="food-badge food-good">${s}</span>`).join('')}</div></div>`;
         if (r.taboo?.length) html += `<div class="warning-box"><div class="warning-box-title">⚠️ 禁忌</div><ul class="detail-list">${r.taboo.map(t=>`<li>${t}</li>`).join('')}</ul></div>`;
+        html += geriatricSection(r);
         html += `<div style="margin-top:24px"><button class="btn btn-primary" onclick="navigate('shop',{q:'${r.name}'})">🛒 购买此食谱食材套装</button></div>`;
         html += '</div>';
         main.innerHTML = html;
@@ -695,6 +728,7 @@ async function renderFoodDetail() {
         if (f.suitable_for?.length) html += `<div class="detail-section"><div class="detail-section-title">✅ 适合人群</div><div class="food-badges">${f.suitable_for.map(s=>`<span class="food-badge food-good">${s}</span>`).join('')}</div></div>`;
         if (f.taboo?.length) html += `<div class="warning-box"><div class="warning-box-title">⚠️ 食用禁忌</div><ul class="detail-list">${f.taboo.map(t=>`<li>${t}</li>`).join('')}</ul></div>`;
         if (f.nutrition) html += `<div class="detail-section"><div class="detail-section-title">📊 营养价值</div><p class="detail-text">${f.nutrition}</p></div>`;
+        html += geriatricSection(f);
         html += `<div style="margin-top:24px"><button class="btn btn-primary" onclick="navigate('shop',{q:'${f.name}'})">🛒 立即购买</button></div>`;
         html += '</div>';
         main.innerHTML = html;
@@ -868,7 +902,7 @@ async function renderPrevention() {
     try {
         const data = await apiGet('/api/prevention');
         let h = '<div class="card-grid">';
-        data.prevention.forEach(p => { h += `<div class="card" style="cursor:default" onclick="event.stopPropagation()"><span class="card-category">${p.category}</span><div class="card-title">${p.title}</div><div class="card-desc">${p.content}</div>${p.key_points?.length?`<div class="card-tags">${p.key_points.map(k=>`<span class="card-tag">${k}</span>`).join('')}</div>`:''}</div>`; });
+        data.prevention.forEach(p => { h += `<div class="card" style="cursor:default" onclick="event.stopPropagation()"><span class="card-category">${p.category}</span><div class="card-title">${p.title}</div><div class="card-desc">${p.content}</div>${p.key_points?.length?`<div class="card-tags">${p.key_points.map(k=>`<span class="card-tag">${k}</span>`).join('')}</div>`:''}${(p.geriatric_diseases||[]).length?`<div style="margin-top:6px">${geriatricChips(p.geriatric_diseases)}</div>`:''}</div>`; });
         h += '</div>'; document.getElementById('prevention-list').innerHTML = h;
     } catch(e) { document.getElementById('prevention-list').innerHTML = `<div class="empty-state">加载失败：${e.message}</div>`; }
 }
@@ -877,56 +911,154 @@ async function renderPrevention() {
 async function renderShop() {
     const main = document.getElementById('main-content');
     const q = currentData.q || '';
-    main.innerHTML = `<h1 class="page-title">优选食材</h1><p class="page-subtitle">优质食材、药材、食谱套装一站购齐，单品与食谱套装双模式</p>
+    window._shopMode = 'health';      // 排列方式：health=老年病/中医辩证, material=材料类型
+    window._shopBundleFilter = 'all'; // 是否套装：all/single/bundle
+    window._shopDisease = currentData.d || 'all';
+    window._shopMaterial = 'all';
+    main.innerHTML = `<h1 class="page-title">优选食材</h1><p class="page-subtitle">单品与食谱套装双模式 · 按老年病/中医辩证 或 材料类型 分类排列</p>
         <div class="search-box"><span class="search-icon">🔍</span><input type="text" class="search-input" id="shop-search" value="${q}" placeholder="搜索商品..." autocomplete="off"></div>
-        <div class="filter-bar" id="shop-filters"></div>
+        <div class="shop-control-row">
+            <div class="seg-group" id="shop-mode-toggle">
+                <button class="seg-btn active" onclick="setShopMode('health')">🏥 老年病/中医辩证</button>
+                <button class="seg-btn" onclick="setShopMode('material')">🌾 材料类型</button>
+            </div>
+            <div class="seg-group" id="shop-bundle-toggle">
+                <button class="seg-btn active" onclick="setShopBundleFilter('all')">全部</button>
+                <button class="seg-btn" onclick="setShopBundleFilter('single')">仅单品</button>
+                <button class="seg-btn" onclick="setShopBundleFilter('bundle')">仅套装</button>
+            </div>
+        </div>
+        <div class="filter-bar" id="shop-filters"><div class="loading"><div class="loading-spinner"></div>加载分类...</div></div>
         <div id="shop-products"><div class="loading"><div class="loading-spinner"></div>加载中...</div></div>
-        <h2 style="margin-top:32px;margin-bottom:16px">📦 食谱套装（按食谱购买）</h2>
-        <div id="shop-bundles"><div class="loading"><div class="loading-spinner"></div>加载中...</div></div>`;
+        <div id="shop-bundles" style="margin-top:24px"></div>`;
     document.getElementById('shop-search').addEventListener('keydown', e => { if(e.key==='Enter') navigate('shop',{q:e.target.value.trim()}); });
     try {
-        const [products, bundles, cats] = await Promise.all([
+        const [products, bundles, cats, health] = await Promise.all([
             apiGet('/api/shop/products', q?{keyword:q}:{}),
             apiGet('/api/shop/bundles'),
             apiGet('/api/shop/products/categories'),
+            apiGet('/api/shop/health-categories'),
         ]);
-        document.getElementById('shop-filters').innerHTML = `<button class="filter-btn active" onclick="filterShop('all')">全部</button>` + (cats.categories||[]).map(c=>`<button class="filter-btn" onclick="filterShop('${c}')">${c}</button>`).join('');
         window._shopProducts = products.products;
-        renderShopProducts(products.products);
-        document.getElementById('shop-bundles').innerHTML = renderBundleGrid(bundles.bundles);
+        window._shopBundles = bundles.bundles;
+        window._shopCats = cats.categories||[];
+        window._shopHealth = health.groups||[];
+        renderShopFilters();
+        applyShopView();
     } catch(e) { document.getElementById('shop-products').innerHTML = `<div class="empty-state">加载失败：${e.message}</div>`; }
 }
-function filterShop(cat) {
+function renderShopFilters() {
+    const el = document.getElementById('shop-filters');
+    if (window._shopMode === 'health') {
+        const groups = window._shopHealth||[];
+        const activeD = window._shopDisease;
+        el.innerHTML = `<button class="filter-btn ${activeD==='all'?'active':''}" onclick="filterShopDisease('all')">全部</button>` + groups.map(g=>`<button class="filter-btn ${activeD===g.disease?'active':''}" onclick="filterShopDisease('${escHtml(g.disease)}')">${g.disease}（${g.count}）</button>`).join('');
+    } else {
+        el.innerHTML = `<button class="filter-btn active" onclick="filterShopMaterial('all')">全部</button>` + (window._shopCats||[]).map(c=>`<button class="filter-btn" onclick="filterShopMaterial('${escHtml(c)}')">${c}</button>`).join('');
+    }
+}
+function setShopMode(mode) {
+    window._shopMode = mode;
+    document.querySelectorAll('#shop-mode-toggle .seg-btn').forEach(b=>b.classList.remove('active'));
+    event.target.classList.add('active');
+    window._shopDisease = 'all'; window._shopMaterial = 'all';
+    renderShopFilters();
+    applyShopView();
+}
+function setShopBundleFilter(mode) {
+    window._shopBundleFilter = mode;
+    document.querySelectorAll('#shop-bundle-toggle .seg-btn').forEach(b=>b.classList.remove('active'));
+    event.target.classList.add('active');
+    applyShopView();
+}
+function filterShopDisease(disease) {
+    window._shopDisease = disease;
     document.querySelectorAll('#shop-filters .filter-btn').forEach(b=>b.classList.remove('active'));
     event.target.classList.add('active');
-    const all = window._shopProducts||[];
-    renderShopProducts(cat==='all'?all:all.filter(p=>p.category===cat));
+    applyShopView();
+}
+function filterShopMaterial(cat) {
+    window._shopMaterial = cat;
+    document.querySelectorAll('#shop-filters .filter-btn').forEach(b=>b.classList.remove('active'));
+    event.target.classList.add('active');
+    applyShopView();
+}
+function applyShopView() {
+    const bf = window._shopBundleFilter || 'all';
+    let products = window._shopProducts || [];
+    let bundles = window._shopBundles || [];
+    // 套装过滤
+    if (bf === 'single') bundles = [];
+    if (bf === 'bundle') products = [];
+    // 健康模式：按老年病分组
+    if (window._shopMode === 'health') {
+        const disease = window._shopDisease;
+        if (disease === 'all') {
+            // 全部：按疾病分组展示（含单品+套装）
+            const groups = window._shopHealth || [];
+            const html = groups.map(g=>{
+                let items = [];
+                if (bf !== 'bundle') items = items.concat(g.products.map(p=>({kind:'p', data:p})));
+                if (bf !== 'single') items = items.concat(g.bundles.map(b=>({kind:'b', data:b})));
+                if (!items.length) return '';
+                return `<h3 class="shop-group-title">${g.disease} <span class="shop-group-count">${items.length}件</span></h3><div class="card-grid">${items.map(it=>it.kind==='p'?shopProductCard(it.data):shopBundleCard(it.data)).join('')}</div>`;
+            }).join('');
+            document.getElementById('shop-products').innerHTML = html || `<div class="empty-state"><div class="empty-icon">🛒</div><p>暂无商品</p></div>`;
+            document.getElementById('shop-bundles').innerHTML = '';
+        } else {
+            // 指定老年病：该病种下单品+套装
+            const g = (window._shopHealth||[]).find(x=>x.disease===disease);
+            let items = [];
+            if (g) {
+                if (bf !== 'bundle') items = items.concat(g.products.map(p=>({kind:'p', data:p})));
+                if (bf !== 'single') items = items.concat(g.bundles.map(b=>({kind:'b', data:b})));
+            }
+            document.getElementById('shop-products').innerHTML = items.length
+                ? `<h3 class="shop-group-title">${disease} <span class="shop-group-count">${items.length}件</span></h3><div class="card-grid">${items.map(it=>it.kind==='p'?shopProductCard(it.data):shopBundleCard(it.data)).join('')}</div>`
+                : `<div class="empty-state"><div class="empty-icon">🛒</div><p>暂无该分类商品</p></div>`;
+            document.getElementById('shop-bundles').innerHTML = '';
+        }
+        return;
+    }
+    // 材料类型模式：单品按材料分类 + 套装独立区块
+    const mat = window._shopMaterial;
+    const shown = mat==='all' ? products : products.filter(p=>p.category===mat);
+    renderShopProducts(shown);
+    document.getElementById('shop-bundles').innerHTML = bf==='single' ? '' : `<h2 style="margin-top:24px;margin-bottom:16px">📦 食谱套装（按食谱购买）</h2>${renderBundleGrid(bundles)}`;
+}
+function shopProductCard(p) {
+    const tags = (p.health_cats||[]).slice(0,3).map(h=>`<span class="card-tag health-tag">${escHtml(h)}</span>`).join('');
+    return `<div class="product-card" onclick="navigate('product-detail',{id:${p.id}})">
+        <div class="product-image">${getProductEmoji(p.name)}</div>
+        <div class="product-info">
+            <div class="product-name">${escHtml(p.name)} <span class="card-category">${escHtml(p.category||'')}</span></div>
+            <div class="product-desc">${escHtml(p.description||'')}</div>
+            ${tags?`<div class="card-tags">${tags}</div>`:''}
+            <div class="product-price-row"><span class="product-price">¥${p.price}</span>${p.original_price>p.price?`<span class="product-original-price">¥${p.original_price}</span>`:''}<span class="product-unit">${p.unit}</span></div>
+            <button class="buy-btn" onclick="event.stopPropagation();quickAddCart(${p.id})">加入购物车</button>
+        </div>
+    </div>`;
+}
+function shopBundleCard(b) {
+    const tags = (b.health_cats||[]).slice(0,3).map(h=>`<span class="card-tag health-tag">${escHtml(h)}</span>`).join('');
+    return `<div class="product-card" onclick="navigate('product-detail',{bundle_id:${b.id}})">
+        <div class="product-image">📦</div>
+        <div class="product-info">
+            <div class="product-name">${escHtml(b.name)} <span class="card-category">套装</span></div>
+            <div class="product-desc">${escHtml(b.description||'')}</div>
+            ${tags?`<div class="card-tags">${tags}</div>`:''}
+            <div class="product-price-row"><span class="product-price">¥${b.price}</span>${b.original_price>b.price?`<span class="product-original-price">¥${b.original_price}</span>`:''}<span class="product-unit">套装</span></div>
+            <button class="buy-btn" onclick="event.stopPropagation();quickAddBundle(${b.id})">加入购物车</button>
+        </div>
+    </div>`;
 }
 function renderShopProducts(products) {
     if(!products.length){document.getElementById('shop-products').innerHTML=`<div class="empty-state"><div class="empty-icon">🛒</div><p>暂无商品</p></div>`;return;}
-    document.getElementById('shop-products').innerHTML = `<div class="card-grid">${products.map(p=>`
-        <div class="product-card" onclick="navigate('product-detail',{id:${p.id}})">
-            <div class="product-image">${getProductEmoji(p.name)}</div>
-            <div class="product-info">
-                <div class="product-name">${p.name}</div>
-                <div class="product-desc">${p.description||''}</div>
-                <div class="product-price-row"><span class="product-price">¥${p.price}</span>${p.original_price>p.price?`<span class="product-original-price">¥${p.original_price}</span>`:''}<span class="product-unit">${p.unit}</span></div>
-                <button class="buy-btn" onclick="event.stopPropagation();quickAddCart(${p.id})">加入购物车</button>
-            </div>
-        </div>`).join('')}</div>`;
+    document.getElementById('shop-products').innerHTML = `<div class="card-grid">${products.map(shopProductCard).join('')}</div>`;
 }
 function renderBundleGrid(bundles) {
     if(!bundles.length) return `<div class="empty-state"><div class="empty-icon">📦</div><p>暂无套装</p></div>`;
-    return `<div class="card-grid">${bundles.map(b=>`
-        <div class="product-card" onclick="navigate('product-detail',{bundle_id:${b.id}})">
-            <div class="product-image">📦</div>
-            <div class="product-info">
-                <div class="product-name">${b.name}</div>
-                <div class="product-desc">${b.description||''}</div>
-                <div class="product-price-row"><span class="product-price">¥${b.price}</span>${b.original_price>b.price?`<span class="product-original-price">¥${b.original_price}</span>`:''}<span class="product-unit">套装</span></div>
-                <button class="buy-btn" onclick="event.stopPropagation();quickAddBundle(${b.id})">加入购物车</button>
-            </div>
-        </div>`).join('')}</div>`;
+    return `<div class="card-grid">${bundles.map(shopBundleCard).join('')}</div>`;
 }
 function getProductEmoji(name) {
     const map = {'枸杞':'🍒','红枣':'🫘','山药':'🥔','木耳':'🍄','燕麦':'🌾','芝麻':'🌰','核桃':'🥜','海带':'🌿','决明子':'🍵','金银花':'🌼','玫瑰':'🌹','莲子':'🫘','百合':'🌸','薏米':'🌾','当归':'🌿','黄芪':'🌿'};
@@ -970,6 +1102,7 @@ function renderProductDetailPage(p) {
                 <div class="product-detail-price">¥${p.price} <span style="font-size:16px;color:var(--text-light)">/${p.unit}</span>${p.original_price>p.price?`<span class="product-original-price" style="margin-left:8px">¥${p.original_price}</span>`:''}</div>
                 <p class="detail-text">${p.description||''}</p>
                 <div style="margin-top:16px;color:var(--text-light);font-size:14px">库存：${p.stock} | 已售：${p.sales}</div>
+                ${(p.health_cats||[]).length?`<div style="margin-top:12px"><div class="card-tags">${(p.health_cats||[]).map(d=>`<span class="card-tag health-tag">${escHtml(d)}</span>`).join('')}</div></div>`:''}
                 <div class="action-buttons">
                     <button class="btn btn-cart" onclick="addProductToCart(${p.id})">🛒 加入购物车</button>
                     <button class="btn btn-buy-now" onclick="buyNowProduct(${p.id})">立即购买</button>
@@ -994,6 +1127,7 @@ function renderBundleDetailPage(b) {
                 <p class="detail-text">${b.description||''}</p>
                 <div class="bundle-items-list"><div style="font-weight:600;margin-bottom:8px">📋 套装包含：</div>${(b.items||[]).map(item=>`<div class="bundle-item"><span>${item.name}${item.quantity>1?` ×${item.quantity}`:''}</span></div>`).join('')}</div>
                 <div style="margin-top:16px;color:var(--text-light);font-size:14px">库存：${b.stock} | 已售：${b.sales}</div>
+                ${(b.health_cats||[]).length?`<div style="margin-top:12px"><div class="card-tags">${(b.health_cats||[]).map(d=>`<span class="card-tag health-tag">${escHtml(d)}</span>`).join('')}</div></div>`:''}
                 <div class="action-buttons">
                     <button class="btn btn-cart" onclick="addBundleToCart(${b.id})">🛒 加入购物车</button>
                     <button class="btn btn-buy-now" onclick="buyNowBundle(${b.id})">立即购买</button>

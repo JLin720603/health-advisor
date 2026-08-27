@@ -96,7 +96,7 @@ RECIPE_META = {
     "dt_008": {  # 酸枣仁粥
         "name": "酸枣仁粥",
         "dish_type": "粥品",
-        "meal_types": ["dinner", "breakfast"],
+        "meal_types": ["breakfast"],
         "main_ingredients": [],
         "pairing": "建议搭配：凉拌木耳或清蒸豆腐 + 少量面食",
         "season_tags": ["春季", "夏季", "秋季", "冬季"],
@@ -563,7 +563,7 @@ def match_ingredients_to_products(
 MEAL_TYPE_POOL = {
     "breakfast": ["粥品", "主食"],
     "lunch": ["炖汤", "菜式", "主食"],
-    "dinner": ["炖汤", "菜式", "粥品", "主食"],
+    "dinner": ["炖汤", "菜式", "主食"],
     "tea": ["茶饮", "甜品"],
 }
 

@@ -58,12 +58,19 @@ from .meal_planner import (
 )
 from .recommender import DynamicRecommender
 from .search_engine import SearchEngine
+from .geriatric import (
+    enrich_geriatric,
+    match_geriatric,
+    product_health_cats,
+    bundle_health_cats,
+    DISEASE_GROUPS,
+)
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 CORPUS_DIR = os.path.join(BASE_DIR, "corpus")
 
-app = FastAPI(title="健康养生顾问", description="本机运行的健康知识查询、养生建议与电商平台", version="2.4.0")
+app = FastAPI(title="健康养生顾问", description="本机运行的健康知识查询、养生建议与电商平台", version="2.6.0")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
 
 # 初始化数据库
@@ -179,7 +186,7 @@ async def index():
 
 @app.get("/api/health")
 async def health_check():
-    return {"status": "ok", "service": "健康养生顾问", "version": "2.4.0",
+    return {"status": "ok", "service": "健康养生顾问", "version": "2.6.0",
             "corpus_stats": corpus_loader.get_stats(), "total_records": corpus_loader.get_total_count()}
 
 @app.get("/api/stats")
@@ -237,10 +244,14 @@ async def symptom_check(request: SymptomCheckRequest):
 # ==================== 食疗与食物 ====================
 
 @app.get("/api/dietary-therapy")
-async def list_dietary_therapy(category: Optional[str] = None):
+async def list_dietary_therapy(category: Optional[str] = None, geriatric: Optional[str] = None):
     recipes = corpus_loader.get_category("dietary_therapy")
     if category:
         recipes = [r for r in recipes if r.get("category") == category]
+    for r in recipes:
+        enrich_geriatric(r)
+    if geriatric:
+        recipes = [r for r in recipes if geriatric in r["geriatric_diseases"]]
     return {"count": len(recipes), "recipes": recipes}
 
 @app.get("/api/dietary-therapy/{recipe_id}")
@@ -250,18 +261,22 @@ async def get_dietary_therapy(recipe_id: str):
         regional = corpus_loader.get_category("regional_recipes") or []
         for r in regional:
             if r.get("id") == recipe_id:
-                return r
+                return enrich_geriatric(dict(r))
         raise HTTPException(status_code=404, detail=f"未找到ID为{recipe_id}的地区食谱")
     recipe = health_advisor.get_recipe_info(recipe_id)
     if not recipe:
         raise HTTPException(status_code=404, detail=f"未找到ID为{recipe_id}的食疗方案")
-    return recipe
+    return enrich_geriatric(recipe)
 
 @app.get("/api/foods")
-async def list_foods(category: Optional[str] = None):
+async def list_foods(category: Optional[str] = None, geriatric: Optional[str] = None):
     foods = corpus_loader.get_category("foods")
     if category:
         foods = [f for f in foods if f.get("category") == category]
+    for f in foods:
+        enrich_geriatric(f)
+    if geriatric:
+        foods = [f for f in foods if geriatric in f["geriatric_diseases"]]
     return {"count": len(foods), "foods": foods}
 
 @app.get("/api/foods/{food_name}")
@@ -269,7 +284,7 @@ async def get_food(food_name: str):
     food = health_advisor.get_food_info(food_name)
     if not food:
         raise HTTPException(status_code=404, detail=f"未找到名为{food_name}的食物")
-    return food
+    return enrich_geriatric(food)
 
 
 # ==================== 体质辨识 ====================
@@ -304,8 +319,12 @@ async def get_seasonal(season: Optional[str] = None):
     return health_advisor.get_seasonal_advice(season)
 
 @app.get("/api/prevention")
-async def list_prevention():
+async def list_prevention(geriatric: Optional[str] = None):
     prevention = corpus_loader.get_category("prevention")
+    for p in prevention:
+        enrich_geriatric(p)
+    if geriatric:
+        prevention = [p for p in prevention if geriatric in p["geriatric_diseases"]]
     return {"count": len(prevention), "prevention": prevention}
 
 
@@ -383,7 +402,45 @@ async def logout():
 
 @app.get("/api/shop/products")
 async def shop_products(category: Optional[str] = None, keyword: Optional[str] = None, db: Session = Depends(get_db)):
-    return {"products": list_products(db, category, keyword)}
+    products = list_products(db, category, keyword)
+    # 富化：健康功效分类（老年病/中医辩证 主分类 + 材料类型辅分类）
+    for p in products:
+        hc = product_health_cats(p.get("name", ""), p.get("description", ""))
+        p["health_cats"] = hc["health_cats"]
+        p["health_primary"] = hc["health_primary"]
+    return {"products": products}
+
+@app.get("/api/shop/health-categories")
+async def shop_health_categories(db: Session = Depends(get_db)):
+    """按老年病/中医辩证分类的商城商品与套装分组"""
+    products = list_products(db, None, None)
+    bundles = list_bundles(db, None)
+    enriched = []
+    for p in products:
+        hc = product_health_cats(p.get("name", ""), p.get("description", ""))
+        p["health_cats"] = hc["health_cats"]
+        p["health_primary"] = hc["health_primary"]
+        enriched.append(p)
+    bundles_enriched = []
+    for b in bundles:
+        hc = bundle_health_cats(b.get("name", ""), b.get("description", ""),
+                                [i.get("name", "") for i in b.get("items", [])])
+        b["health_cats"] = hc["health_cats"]
+        b["health_primary"] = hc["health_primary"]
+        bundles_enriched.append(b)
+    # 按疾病分组
+    groups = []
+    for d in DISEASE_GROUPS:
+        prods = [p for p in enriched if d in p["health_cats"]]
+        buns = [b for b in bundles_enriched if d in b["health_cats"]]
+        if prods or buns:
+            groups.append({
+                "disease": d,
+                "products": prods,
+                "bundles": buns,
+                "count": len(prods) + len(buns),
+            })
+    return {"groups": groups, "diseases": DISEASE_GROUPS}
 
 @app.get("/api/shop/products/categories")
 async def shop_product_categories(db: Session = Depends(get_db)):
@@ -394,17 +451,34 @@ async def shop_product_detail(product_id: int, db: Session = Depends(get_db)):
     product = get_product(db, product_id)
     if not product:
         raise HTTPException(status_code=404, detail="商品不存在")
+    hc = product_health_cats(product.get("name", ""), product.get("description", ""))
+    product["health_cats"] = hc["health_cats"]
+    product["health_primary"] = hc["health_primary"]
+    for rb in product.get("related_bundles", []):
+        bh = bundle_health_cats(rb.get("name", ""), rb.get("description", ""),
+                                [i.get("name", "") for i in rb.get("items", [])])
+        rb["health_cats"] = bh["health_cats"]
     return product
 
 @app.get("/api/shop/bundles")
 async def shop_bundles(recipe_id: Optional[str] = None, db: Session = Depends(get_db)):
-    return {"bundles": list_bundles(db, recipe_id)}
+    bundles = list_bundles(db, recipe_id)
+    for b in bundles:
+        hc = bundle_health_cats(b.get("name", ""), b.get("description", ""),
+                                [i.get("name", "") for i in b.get("items", [])])
+        b["health_cats"] = hc["health_cats"]
+        b["health_primary"] = hc["health_primary"]
+    return {"bundles": bundles}
 
 @app.get("/api/shop/bundles/{bundle_id}")
 async def shop_bundle_detail(bundle_id: int, db: Session = Depends(get_db)):
     bundle = get_bundle(db, bundle_id)
     if not bundle:
         raise HTTPException(status_code=404, detail="套装不存在")
+    hc = bundle_health_cats(bundle.get("name", ""), bundle.get("description", ""),
+                            [i.get("name", "") for i in bundle.get("items", [])])
+    bundle["health_cats"] = hc["health_cats"]
+    bundle["health_primary"] = hc["health_primary"]
     return bundle
 
 
@@ -801,6 +875,14 @@ async def get_today_meals(
         if isinstance(menu["today_ingredients"][i], dict):
             match["used_in"] = menu["today_ingredients"][i].get("used_in", "")
             match["meal_name"] = menu["today_ingredients"][i].get("meal_name", "")
+        hc = product_health_cats(match.get("product_name", ""), "")
+        match["health_cats"] = hc["health_cats"]
+
+    # 富化老年病关联：每餐 + 茶饮
+    for meal_key in ("breakfast", "lunch", "dinner", "tea"):
+        meal = (menu["meals"] or {}).get(meal_key)
+        if meal:
+            enrich_geriatric(meal)
 
     return {
         "date": menu["date"],
@@ -824,11 +906,12 @@ async def get_regional_recipes(
     symptom: str = "",
     dish_type: str = "",
     keyword: str = "",
+    geriatric: str = "",
     limit: int = 50,
 ):
-    """按地区/时令/症状/类型浏览地区×时令食谱库
+    """按地区/时令/症状/类型/老年病浏览地区×时令食谱库
 
-    每个地区×时令含50道，支持症状、菜品类型、关键词筛选。
+    每个地区×时令含50道，支持症状、菜品类型、关键词、老年病筛选。
     """
     recipes = corpus_loader.get_category("regional_recipes") or []
     result = []
@@ -843,9 +926,16 @@ async def get_regional_recipes(
             continue
         if keyword and keyword not in r.get("name", "") and keyword not in "".join(r.get("ingredients", [])):
             continue
+        if geriatric:
+            enrich_geriatric(r)
+            if geriatric not in r.get("geriatric_diseases", []):
+                continue
         result.append(r)
         if len(result) >= limit:
             break
+    # 富化老年病关联（供前端展示）
+    for r in result:
+        enrich_geriatric(r)
     # 统计信息
     from collections import Counter
     total = len(corpus_loader.get_category("regional_recipes") or [])
@@ -980,6 +1070,8 @@ async def get_daily_tea(
             "taboo": tea_dict.get("taboo", []),
             "region": tea_dict.get("region", region),
             "nature": tea_dict.get("nature", ""),
+            "geriatric_diseases": match_geriatric(tea_dict) and [m["disease"] for m in match_geriatric(tea_dict)] or [],
+            "geriatric": match_geriatric(tea_dict),
         },
     }
 
@@ -990,9 +1082,10 @@ async def get_tea_list(
     season: str = "",
     symptom: str = "",
     keyword: str = "",
+    geriatric: str = "",
     limit: int = 30,
 ):
-    """按地区/时令/症状/关键词浏览养生茶饮语料库"""
+    """按地区/时令/症状/老年病/关键词浏览养生茶饮语料库"""
     teas = corpus_loader.get_category("health_teas") or []
     result = []
     for t in teas:
@@ -1004,8 +1097,13 @@ async def get_tea_list(
             tags = " ".join(t.get("suitable_for", [])) + " " + t.get("efficacy", "")
             if symptom not in tags:
                 continue
+        if geriatric:
+            enrich_geriatric(t)
+            if geriatric not in t.get("geriatric_diseases", []):
+                continue
         if keyword and keyword not in t.get("name", "") + "".join(t.get("ingredients", [])):
             continue
+        enrich_geriatric(t)
         result.append(t)
     # 去重：同一组合内同名只保留一道
     seen, uniq = set(), []
