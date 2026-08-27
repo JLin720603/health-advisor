@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>健康养生顾问 - 您的私人健康管理助手</title>
+    <link rel="stylesheet" href="/static/css/style.css?v=2.4.0">
+</head>
+<body>
+    <div id="app">
+        <header class="header">
+            <div class="header-inner">
+                <div class="logo" onclick="navigate('today')">
+                    <span class="logo-icon">🌿</span>
+                    <span class="logo-text">健康养生顾问</span>
+                </div>
+                <nav class="nav">
+                    <a class="nav-item" data-page="health-tips" onclick="navigate('health-tips')">健康小贴士</a>
+                    <a class="nav-item" data-page="today" onclick="navigate('today')">今日食谱</a>
+                    <a class="nav-item" data-page="know-self" onclick="navigate('know-self')">认识自己</a>
+                    <a class="nav-item" data-page="shop" onclick="navigate('shop')">优选食材</a>
+                </nav>
+            </div>
+        </header>
+
+        <main class="main" id="main-content">
+        </main>
+
+        <footer class="footer">
+            <div class="footer-inner">
+                <p>健康养生顾问 v2.5.0 | 本机运行 | 数据仅供健康科普参考，不构成医疗诊断</p>
+                <p class="disclaimer">如有不适请及时就医，紧急情况请拨打120</p>
+            </div>
+        </footer>
+    </div>
+
+    <div id="toast" class="toast"></div>
+
+    <script src="/static/js/app.js?v=2.4.0"></script>
+</body>
+</html>
